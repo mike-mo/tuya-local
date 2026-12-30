@@ -1,0 +1,90 @@
+name: Prepare tested color release
+run-name: Tuya release ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable upstream release tag
+        required: true
+      upstream_sha:
+        description: Resolved upstream release commit
+        required: true
+      expected_head:
+        description: Current maintained branch commit
+        required: true
+      request_id:
+        description: Unique updater receipt ID
+        required: true
+
+concurrency:
+  group: color-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'mike-mo/tuya-local' && github.ref == 'refs/heads/color-cache-recovery'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      UPSTREAM_SHA: ${{ inputs.upstream_sha }}
+      EXPECTED_HEAD: ${{ inputs.expected_head }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: color-cache-recovery
+          fetch-depth: 0
+      - name: Prepare candidate without overwriting the maintained branch
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.[0-9]+$ ]]
+          [[ "$UPSTREAM_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$EXPECTED_HEAD" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$REQUEST_ID" =~ ^[a-f0-9]{32}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_HEAD" ]]
+          git config user.name mike-mo
+          git config user.email 464024+mike-mo@users.noreply.github.com
+          git remote add upstream https://github.com/make-all/tuya-local.git
+          git fetch --no-tags upstream "refs/tags/$TAG"
+          [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$UPSTREAM_SHA" ]]
+          git switch -c "candidate-$REQUEST_ID"
+          if ! git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            git merge --no-commit --no-ff "$UPSTREAM_SHA"
+            git commit -m "Merge upstream Tuya Local $TAG" \
+              -m 'Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>'
+          fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install system test dependency
+        run: sudo apt-get update && sudo apt-get install -y libturbojpeg0
+      - name: Qualify the exact integration delta
+        run: uv run --locked python -m util.build_color_release "$TAG" "$UPSTREAM_SHA" color-release
+      - name: Lint and format
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff check --select I .
+          uv run --locked ruff format --check .
+          uv run --locked yamllint custom_components/tuya_local/devices
+      - name: Focused recovery contracts
+        run: uv run --locked pytest tests/test_light_color_recovery.py tests/test_light.py
+      - name: Negative control
+        run: uv run --locked python util/check_color_recovery_regression.py
+      - name: Full upstream suite
+        run: uv run --locked pytest
+      - name: Save qualified repair
+        uses: actions/upload-artifact@v4
+        with:
+          name: color-release
+          path: color-release/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Promote only the tested candidate
+        run: |
+          set -euo pipefail
+          [[ "$(git ls-remote origin refs/heads/color-cache-recovery | cut -f1)" == "$EXPECTED_HEAD" ]]
+          git push origin HEAD:refs/heads/color-cache-recovery
