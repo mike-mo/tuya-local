@@ -220,7 +220,7 @@ async def test_ha_service_recovers_and_publishes_device_reports(
 
     state = hass.states.get(light.entity_id)
     assert state.state == "off"
-    assert "hs_color" not in state.attributes
+    assert state.attributes["hs_color"] is None
 
     await hass.services.async_call(
         "light",
