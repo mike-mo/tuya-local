@@ -210,10 +210,6 @@ async def test_ha_service_recovers_and_publishes_device_reports(
     _, switch, mode, _, _, color = profile
     light.entity_id = "light.color_recovery_fixture"
 
-    async def report_after_send(settings):
-        dps.update(settings)
-
-    light._device.async_set_properties.side_effect = report_after_send
     assert await async_setup_component(hass, "light", {"light": []})
     await hass.data[DATA_COMPONENT].async_add_entities([light])
     await hass.async_block_till_done()
@@ -232,6 +228,12 @@ async def test_ha_service_recovers_and_publishes_device_reports(
     light._device.async_set_properties.assert_awaited_once_with(
         {switch: True, color: "007803e800fb"}
     )
+    assert hass.states.get(light.entity_id).state == "off"
+    assert dps[switch] is False
+
+    dps.update({switch: True, color: "007803e800fb"})
+    light.async_write_ha_state()
+    await hass.async_block_till_done()
     state = hass.states.get(light.entity_id)
     assert state.state == "on"
     assert state.attributes["hs_color"] == (120, 100)
@@ -248,5 +250,10 @@ async def test_ha_service_recovers_and_publishes_device_reports(
     await hass.services.async_call(
         "light", "turn_off", {"entity_id": light.entity_id}, blocking=True
     )
+    await hass.async_block_till_done()
+    assert light._device.async_set_properties.await_args.args == ({switch: False},)
+    assert hass.states.get(light.entity_id).state == "on"
+    dps[switch] = False
+    light.async_write_ha_state()
     await hass.async_block_till_done()
     assert hass.states.get(light.entity_id).state == "off"
