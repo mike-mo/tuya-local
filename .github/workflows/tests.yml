@@ -6,10 +6,12 @@ on:
     paths:
       - '**.py'
       - 'pyproject.toml'
+      - '.github/workflows/tests.yml'
   push:
     paths:
       - '**.py'
       - 'pyproject.toml'
+      - '.github/workflows/tests.yml'
 
 jobs:
   tests:
@@ -40,6 +42,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install libturbojpeg0
       - name: Full test with pytest
+        run: uv run pytest tests/test_light_color_recovery.py tests/test_light.py --junit-xml=color-recovery-results.xml
+      - name: Prove the recovery contracts reject the unpatched behavior
+        run: uv run python util/check_color_recovery_regression.py
+      - name: Full upstream test suite
         run: uv run pytest --cov=custom_components/tuya_local --cov-report term:skip-covered --junit-xml=test-results.xml
       - name: Surface results
         if: always()

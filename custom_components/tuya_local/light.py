@@ -18,6 +18,7 @@ from homeassistant.components.light import (
     LightEntity,
     LightEntityFeature,
 )
+from homeassistant.exceptions import HomeAssistantError
 
 from .device import TuyaLocalDevice
 from .entity import TuyaLocalEntity
@@ -394,6 +395,17 @@ class TuyaLocalLight(TuyaLocalEntity, LightEntity):
                 )
 
                 current = self._unpacked_rgbhsv
+                if not current:
+                    if (
+                        ATTR_HS_COLOR not in params
+                        or ATTR_BRIGHTNESS not in params
+                        or any(name not in rgbhsv for name in fmt["names"])
+                    ):
+                        raise HomeAssistantError(
+                            "Color state is unavailable; supply both hs_color and "
+                            "brightness to recover without guessing."
+                        )
+                    current = rgbhsv
                 if current:
                     ordered = []
                     idx = 0
@@ -531,7 +543,7 @@ class TuyaLocalLight(TuyaLocalEntity, LightEntity):
         # dp id (e.g. dp 51 with different masks), the original `id not in
         # settings` check incorrectly skipped the switch-on merge once any
         # other masked sub-field had populated settings. For masked dps it's
-        # always safe to merge — get_values_to_set with pending_map=settings
+        # always safe to merge â€” get_values_to_set with pending_map=settings
         # will OR onto the existing pending value.
         if (
             self._switch_dps

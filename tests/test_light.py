@@ -161,8 +161,8 @@ async def test_async_turn_on_with_brightness_on_packed_dp():
     skipped once the brightness branch had populated `settings[dp_id]`,
     leaving the bulb with brightness staged but not actually on.
 
-    For masked switch dps, the merge is always safe — `get_values_to_set`
-    with `pending_map=settings` ORs onto the existing pending value — so the
+    For masked switch dps, the merge is always safe â€” `get_values_to_set`
+    with `pending_map=settings` ORs onto the existing pending value â€” so the
     final write contains the switch byte AND the brightness bytes.
     """
     mock_device = AsyncMock()
@@ -199,7 +199,7 @@ async def test_async_turn_on_with_brightness_on_packed_dp():
     sent_value = int(sent["1"], 16)
     # brightness bytes set
     assert sent_value & 0x0000FFFF0000 != 0
-    # switch byte also set (this is the bug — was zero before the fix)
+    # switch byte also set (this is the bug â€” was zero before the fix)
     assert sent_value & 0x000100000000 != 0
 
 
@@ -371,7 +371,7 @@ async def test_is_off_when_off_by_brightness():
 async def test_rgbhsv_invalid_colour_does_not_break_state_or_turn_on(
     rawtype, invalid_value, valid_value
 ):
-    """Ignore malformed colour data without losing the switch"""
+    """Recover complete colour requests without losing the switch."""
     mock_device = AsyncMock()
     mock_device.get_property = Mock()
     dps = {"1": True, "2": valid_value}
@@ -398,7 +398,10 @@ async def test_rgbhsv_invalid_colour_does_not_break_state_or_turn_on(
     assert light.hs_color is None
     assert light.is_on is True
     await light.async_turn_on(hs_color=(0, 100), brightness=255)
-    mock_device.async_set_properties.assert_not_called()
+    mock_device.async_set_properties.assert_awaited_once_with({"2": valid_value})
+    mock_device.async_set_properties.reset_mock()
     dps["1"] = False
     await light.async_turn_on(hs_color=(0, 100), brightness=255)
-    mock_device.async_set_properties.assert_called_once_with({"1": True})
+    mock_device.async_set_properties.assert_awaited_once_with(
+        {"1": True, "2": valid_value}
+    )
