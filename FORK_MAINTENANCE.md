@@ -37,6 +37,12 @@ Run the negative control only in a disposable checkout without concurrent edits.
 
 ## Future upstream merges
 
+The normal Windows entry point lives in `mike-mo/home-assistant-config`: run `.\tools\Update-TuyaLocal.ps1`. It discovers a published stable release and dispatches this fork's `color-release.yml` workflow with the resolved upstream commit, expected maintained head and unique receipt ID. No local Linux environment or manual merge is needed.
+
+The workflow merges into an isolated candidate, verifies that the recovery guard is the only production-code difference, runs all test and lint gates, uploads a qualified driver/receipt and promotes only the exact passing candidate. It refuses conflicts, unexpected patch changes, failed gates and concurrent branch changes. Dependency lock changes are not guessed. The Windows script waits for success and verifies provenance before any HA access, then prompts through full backup, official update, exact-runtime patching, guarded restart and visual acceptance. HA retains its official update source. Resume uses saved attempt markers instead of blindly repeating writes.
+
+The following commands are for manual development when the automated gate needs a reviewed correction, not the normal update procedure.
+
 Keep upstream `main` separate from the patched `color-cache-recovery` branch. Fetch an explicit upstream release tag into a temporary candidate branch, merge without preferring either side on conflicts, and run every gate above. A clean textual merge alone is not acceptance.
 
 ```bash
@@ -51,4 +57,4 @@ Replace `RELEASE` with the selected upstream tag and choose a new candidate bran
 
 The negative control is intentionally behavioral: it checks whether the tests still detect loss of recovery after a merge, rather than pinning the entire old driver. If upstream removes or replaces the guard, the control stops for review. If upstream fixes recovery itself, demonstrate that the contracts pass on unmodified upstream before dropping our patch.
 
-This initial fork adds the patch, layered tests and CI gates. It does not yet automate merges, publish installation releases, change the HA update source, or deploy the fork. Do not install two integrations with the same `tuya_local` domain. Future packaging and deployment need a guarded replacement and rollback path, preserving the existing configuration and entity identities.
+The fork does not publish replacement integration packages or change HA's update source. The guided updater installs the official release and applies only its qualified color driver, preserving configuration and entity identities. Do not install two integrations with the same `tuya_local` domain. Physical acceptance remains separate from passing CI.
