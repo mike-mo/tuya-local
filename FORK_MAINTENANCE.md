@@ -21,10 +21,12 @@ This addresses the recovery gap left by upstream [make-all/tuya-local#6322](http
 
 Python 3.14 and Linux are needed for the full HA test environment. Do not stub Linux-only HA dependencies to claim full Windows validation. CI uses Ubuntu and runs the focused contracts, negative control and full suite on every Python change.
 
+The fork retains `uv.lock` and runs the test gate with `--locked`. Its development environment pins `habluetooth==7.2.1`, matching Home Assistant 2026.12.2's Bluetooth manifest; an unconstrained newer release breaks the test harness's adapter-recovery fixture before tests execute. When updating the HA test harness, review this pin against the matching HA manifest and deliberately regenerate the lockfile. These are test-environment changes, not changes to the integration's runtime requirements.
+
 ```bash
-uv run pytest tests/test_light_color_recovery.py tests/test_light.py
-uv run python util/check_color_recovery_regression.py
-uv run pytest
+uv run --locked pytest tests/test_light_color_recovery.py tests/test_light.py
+uv run --locked python util/check_color_recovery_regression.py
+uv run --locked pytest
 uv run ruff check .
 uv run ruff check --select I .
 uv run ruff format --check .

@@ -543,7 +543,7 @@ class TuyaLocalLight(TuyaLocalEntity, LightEntity):
         # dp id (e.g. dp 51 with different masks), the original `id not in
         # settings` check incorrectly skipped the switch-on merge once any
         # other masked sub-field had populated settings. For masked dps it's
-        # always safe to merge â€” get_values_to_set with pending_map=settings
+        # always safe to merge — get_values_to_set with pending_map=settings
         # will OR onto the existing pending value.
         if (
             self._switch_dps

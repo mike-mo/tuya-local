@@ -39,7 +39,8 @@ dev = [
   "pytest-cov",
   "pytest-mock",
   "ruff",
-  "yamllint"
+  "yamllint",
+  "habluetooth==7.2.1",
 ]
 
 [tool.pytest.ini_options]

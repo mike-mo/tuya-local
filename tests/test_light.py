@@ -161,8 +161,8 @@ async def test_async_turn_on_with_brightness_on_packed_dp():
     skipped once the brightness branch had populated `settings[dp_id]`,
     leaving the bulb with brightness staged but not actually on.
 
-    For masked switch dps, the merge is always safe â€” `get_values_to_set`
-    with `pending_map=settings` ORs onto the existing pending value â€” so the
+    For masked switch dps, the merge is always safe — `get_values_to_set`
+    with `pending_map=settings` ORs onto the existing pending value — so the
     final write contains the switch byte AND the brightness bytes.
     """
     mock_device = AsyncMock()
@@ -199,7 +199,7 @@ async def test_async_turn_on_with_brightness_on_packed_dp():
     sent_value = int(sent["1"], 16)
     # brightness bytes set
     assert sent_value & 0x0000FFFF0000 != 0
-    # switch byte also set (this is the bug â€” was zero before the fix)
+    # switch byte also set (this is the bug — was zero before the fix)
     assert sent_value & 0x000100000000 != 0
 
 
