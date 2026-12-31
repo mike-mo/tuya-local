@@ -5,6 +5,7 @@ import subprocess
 import pytest
 
 from util.build_color_release import PROFILES, assert_patch_only, build
+from util.merge_color_release import git, merge
 
 STOCK = """class TuyaLocalLight:
     async def async_turn_on(self):
@@ -92,3 +93,44 @@ def test_build_qualifies_a_future_release_from_real_git_history(tmp_path, monkey
     git("commit", "-qm", "Unreviewed production change")
     with pytest.raises(ValueError, match="Only the color driver"):
         build("2027.1.0", upstream, tmp_path / "rejected")
+
+
+@pytest.mark.parametrize("driver_conflict", [False, True])
+def test_merge_keeps_fork_ci_but_reports_other_conflicts(
+    tmp_path, monkeypatch, driver_conflict
+):
+    monkeypatch.chdir(tmp_path)
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    driver = tmp_path / "light.py"
+
+    def commit(message, **files):
+        for name, text in files.items():
+            path = driver if name == "light" else workflows / f"{name}.yml"
+            path.write_text(text, encoding="utf-8", newline="\n")
+        git("add", ".")
+        git("commit", "-qm", message)
+        return git("rev-parse", "HEAD").stdout.strip()
+
+    git("init", "-q", "-b", "fork")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "core.autocrlf", "false")
+    commit("Base", light="base\n", label="base\n")
+    git("switch", "-qc", "upstream")
+    upstream = commit("Release", light="upstream\n", label="upstream\n", added="new\n")
+    git("switch", "-q", "fork")
+    fork_files = {"label": "fork\n", "release": "fork\n"}
+    if driver_conflict:
+        fork_files["light"] = "fork\n"
+    commit("Fork", **fork_files)
+
+    assert merge(upstream) == (["light.py"] if driver_conflict else [])
+    assert {path.name: path.read_text() for path in workflows.iterdir()} == {
+        "label.yml": "fork\n",
+        "release.yml": "fork\n",
+    }
+    if not driver_conflict:
+        assert driver.read_text() == "upstream\n"
+        git("commit", "-qm", "Merge")
+        assert git("merge-base", "HEAD", upstream).stdout.strip() == upstream

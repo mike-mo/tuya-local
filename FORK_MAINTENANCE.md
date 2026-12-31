@@ -1,6 +1,6 @@
 # Color-cache recovery fork
 
-This fork starts from upstream release **2026.12.0** and carries one small driver change. It does not carry the historical Tree mode-selection or gateway-lock patches. Its code and tests contain no household credentials or device identifiers.
+This fork follows upstream stable releases, starting from **2026.12.0**, and carries one small driver change. It does not carry the historical Tree mode-selection or gateway-lock patches. Its code and tests contain no household credentials or device identifiers.
 
 ## Change from upstream
 
@@ -21,7 +21,7 @@ This addresses the recovery gap left by upstream [make-all/tuya-local#6322](http
 
 Python 3.14 and Linux are needed for the full HA test environment. Do not stub Linux-only HA dependencies to claim full Windows validation. CI uses Ubuntu and runs the focused contracts, negative control and full suite on every Python change.
 
-The fork retains `uv.lock` and runs the test gate with `--locked`. Its development environment pins `habluetooth==7.2.1`, matching Home Assistant 2026.12.2's Bluetooth manifest; an unconstrained newer release breaks the test harness's adapter-recovery fixture before tests execute. When updating the HA test harness, review this pin against the matching HA manifest and deliberately regenerate the lockfile. These are test-environment changes, not changes to the integration's runtime requirements.
+The fork retains `uv.lock` and runs the test gate with `--locked`. `pyproject.toml` and `.gitignore` match upstream; `uv.lock` stays tracked even though upstream ignores it, so stage it with `git add -f`. The release workflow runs `uv lock` after each merge, which picks up upstream's changed requirements and otherwise keeps existing versions. If a new test dependency breaks the harness before tests execute, compare its version with the matching HA manifest. These are test-environment changes, not changes to the integration's runtime requirements.
 
 ```bash
 uv run --locked pytest tests/test_light_color_recovery.py tests/test_light.py
@@ -39,18 +39,20 @@ Run the negative control only in a disposable checkout without concurrent edits.
 
 The normal Windows entry point lives in `mike-mo/home-assistant-config`: run `.\tools\Update-TuyaLocal.ps1`. It discovers a published stable release and dispatches this fork's `color-release.yml` workflow with the resolved upstream commit, expected maintained head and unique receipt ID. No local Linux environment or manual merge is needed.
 
-The workflow merges into an isolated candidate, verifies that the recovery guard is the only production-code difference, runs all test and lint gates, uploads a qualified driver/receipt and promotes only the exact passing candidate. It refuses conflicts, unexpected patch changes, failed gates and concurrent branch changes. Dependency lock changes are not guessed. The Windows script waits for success and verifies provenance before any HA access, then prompts through full backup, official update, exact-runtime patching, guarded restart and visual acceptance. HA retains its official update source. Resume uses saved attempt markers instead of blindly repeating writes.
+The workflow merges into an isolated candidate, verifies that the recovery guard is the only production-code difference, runs all test and lint gates, uploads a qualified driver/receipt and promotes only the exact passing candidate. `util/merge_color_release.py` always keeps this fork's `.github/workflows` directory, including discarding workflow files upstream adds: those never reach HA, and the Actions token cannot push workflow edits. A conflict in any other file stops the job. The dependency lock is refreshed automatically and must still pass every gate. Unexpected patch changes, failed gates and concurrent branch changes are also refused. The Windows script waits for success and verifies provenance before any HA access, then prompts through full backup, official update, exact-runtime patching, guarded restart and visual acceptance. HA retains its official update source. Resume uses saved attempt markers instead of blindly repeating writes.
 
 The following commands are for manual development when the automated gate needs a reviewed correction, not the normal update procedure.
 
-Keep upstream `main` separate from the patched `color-cache-recovery` branch. Fetch an explicit upstream release tag into a temporary candidate branch, merge without preferring either side on conflicts, and run every gate above. A clean textual merge alone is not acceptance.
+Keep upstream `main` separate from the patched `color-cache-recovery` branch. Fetch an explicit upstream release tag into a temporary candidate branch, merge without preferring either side on conflicts outside `.github/workflows`, refresh the lock, and run every gate above. A clean textual merge alone is not acceptance.
 
 ```bash
 git remote add upstream https://github.com/make-all/tuya-local.git
 git fetch upstream --tags
 git switch color-cache-recovery
 git switch -c candidate-RELEASE
-git merge --no-edit RELEASE
+python util/merge_color_release.py $(git rev-parse 'RELEASE^{commit}')
+uv lock && git add -f uv.lock
+git commit
 ```
 
 Replace `RELEASE` with the selected upstream tag and choose a new candidate branch name. Add the upstream remote only once. Stop on conflicts. Do not use `-X ours`, reset away changes, or bypass failing tests. After successful gates, review `git diff RELEASE -- custom_components/tuya_local` to confirm that only the intended driver change remains. Review upstream dependency, profile and command-order changes separately.

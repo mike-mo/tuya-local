@@ -37,6 +37,10 @@ jobs:
         with:
           ref: color-cache-recovery
           fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@v10.3.3
       - name: Prepare candidate without overwriting the maintained branch
         run: |
           set -euo pipefail
@@ -51,15 +55,16 @@ jobs:
           git fetch --no-tags upstream "refs/tags/$TAG"
           [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$UPSTREAM_SHA" ]]
           git switch -c "candidate-$REQUEST_ID"
-          if ! git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
-            git merge --no-commit --no-ff "$UPSTREAM_SHA"
+          python util/merge_color_release.py "$UPSTREAM_SHA"
+      - name: Refresh test dependency lock and commit candidate
+        run: |
+          set -euo pipefail
+          uv lock
+          git add -f uv.lock
+          if git rev-parse -q --verify MERGE_HEAD || ! git diff --cached --quiet; then
             git commit -m "Merge upstream Tuya Local $TAG" \
               -m 'Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>'
           fi
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.14'
-      - uses: astral-sh/setup-uv@v10.3.3
       - name: Install system test dependency
         run: sudo apt-get update && sudo apt-get install -y libturbojpeg0
       - name: Qualify the exact integration delta
