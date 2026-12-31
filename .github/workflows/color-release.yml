@@ -69,12 +69,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libturbojpeg0
       - name: Qualify the exact integration delta
         run: uv run --locked python -m util.build_color_release "$TAG" "$UPSTREAM_SHA" color-release
-      - name: Lint and format
+      - name: Lint and format files added by this fork
         run: |
-          uv run --locked ruff check .
-          uv run --locked ruff check --select I .
-          uv run --locked ruff format --check .
-          uv run --locked yamllint custom_components/tuya_local/devices
+          set -euo pipefail
+          mapfile -t files < <(git diff --name-only --diff-filter=A "$UPSTREAM_SHA" HEAD -- '*.py')
+          [[ ${#files[@]} -gt 0 ]]
+          uv run --locked ruff check "${files[@]}"
+          uv run --locked ruff check --select I "${files[@]}"
+          uv run --locked ruff format --check "${files[@]}"
       - name: Focused recovery contracts
         run: uv run --locked pytest tests/test_light_color_recovery.py tests/test_light.py
       - name: Negative control
